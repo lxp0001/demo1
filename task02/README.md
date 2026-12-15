@@ -77,3 +77,17 @@ python -m unittest discover -s tests -v
 3. 未登录访问 `/app` 和 `/api/me`，分别被重定向或收到 `401`。
 4. 退出登录后会话失效，受保护页面再次要求登录。
 5. 空用户名或密码收到明确提示。
+
+本机验证环境为 Python 3.13.14。一次实际运行结果如下：
+
+```text
+test_bad_credentials_use_same_message ... ok
+test_empty_credentials_are_rejected ... ok
+test_login_success_reads_user_and_protected_page ... ok
+test_logout_invalidates_session ... ok
+test_unauthenticated_access_is_denied ... ok
+
+Ran 5 tests in 1.305s
+
+OK
+```

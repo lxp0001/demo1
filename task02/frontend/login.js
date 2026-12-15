@@ -24,10 +24,20 @@ form.addEventListener("submit", async (event) => {
         password: passwordInput.value,
       }),
     });
-    const result = await response.json();
+    const result = await response.json().catch(() => null);
 
     if (!response.ok) {
-      statusMessage.textContent = result.error || "登录失败，请检查输入后重试。";
+      const serverMessage =
+        result && typeof result.error === "string"
+          ? result.error
+          : `登录失败，服务返回异常（${response.status}），请稍后重试。`;
+      statusMessage.textContent = serverMessage;
+      statusMessage.classList.add("error-text");
+      return;
+    }
+
+    if (!result || typeof result.user?.username !== "string") {
+      statusMessage.textContent = "登录服务返回了无法识别的结果，请稍后重试。";
       statusMessage.classList.add("error-text");
       return;
     }
