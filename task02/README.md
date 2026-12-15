@@ -32,7 +32,7 @@ bash ./install.sh
 bash ./start.sh
 ```
 
-安装和启动脚本会切换到自身所在目录，从仓库根目录或 `task02/` 调用都能正常使用相对路径。
+启动脚本按服务端约定从 `task02/` 目录运行，直接启动前端与后端。
 
 前端默认地址为 `http://127.0.0.1:20003/`，后端 API 默认地址为 `http://127.0.0.1:30003/`。Windows PowerShell 可在 `task02/` 目录运行以下命令。
 
@@ -94,7 +94,7 @@ test_login_success_reads_user_and_protected_page ... ok
 test_logout_invalidates_session ... ok
 test_unauthenticated_access_is_denied ... ok
 
-Ran 6 tests in 2.481s
+Ran 6 tests in 2.775s
 
 OK
 ```

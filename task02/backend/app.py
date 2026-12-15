@@ -164,6 +164,64 @@ class LoginHandler(BaseHTTPRequestHandler):
         morsel = cookies.get(SESSION_COOKIE)
         return morsel.value if morsel else None
 
+    def _login(self) -> None:
+        payload, error = self._read_json()
+        if payload is None:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": error or "请求无效"})
+            return
+
+        username = payload.get("username")
+        password = payload.get("password")
+        if not isinstance(username, str) or not isinstance(password, str):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "请输入用户名和密码"})
+            return
+        if not username.strip() or not password:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "请输入用户名和密码"})
+            return
+
+        if not _credentials_are_valid(username, password):
+            self._send_json(
+                HTTPStatus.UNAUTHORIZED, {"error": "用户名或密码错误"}
+            )
+            return
+
+        token = secrets.token_urlsafe(32)
+        with _sessions_lock:
+            _sessions[token] = (DEMO_USERNAME, time.time() + SESSION_TTL_SECONDS)
+
+        cookie_parts = [
+            f"{SESSION_COOKIE}={token}",
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            f"Max-Age={SESSION_TTL_SECONDS}",
+        ]
+        if SECURE_COOKIE:
+            cookie_parts.append("Secure")
+
+        self._send_json(
+            HTTPStatus.OK,
+            {"user": {"username": DEMO_USERNAME}},
+            (("Set-Cookie", "; ".join(cookie_parts)),),
+        )
+
+    def _logout(self) -> None:
+        token = self._cookie_token()
+        if token:
+            with _sessions_lock:
+                _sessions.pop(token, None)
+
+        expired_cookie = (
+            f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+        )
+        if SECURE_COOKIE:
+            expired_cookie += "; Secure"
+        self._send_json(
+            HTTPStatus.OK,
+            {"message": "已退出登录"},
+            (("Set-Cookie", expired_cookie),),
+        )
+
     def _current_user(self) -> str | None:
         return get_username_for_session(self._cookie_token())
 
@@ -208,68 +266,6 @@ class LoginHandler(BaseHTTPRequestHandler):
                 ("Access-Control-Allow-Headers", "Content-Type, Accept"),
                 ("Access-Control-Max-Age", "600"),
             ),
-        )
-
-    def _login(self) -> None:
-        payload, error = self._read_json()
-        if payload is None:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": error or "请求无效"})
-            return
-
-        username = payload.get("username")
-        password = payload.get("password")
-        if not isinstance(username, str) or not isinstance(password, str):
-            self._send_json(
-                HTTPStatus.BAD_REQUEST, {"error": "请输入用户名和密码"}
-            )
-            return
-        if not username.strip() or not password:
-            self._send_json(
-                HTTPStatus.BAD_REQUEST, {"error": "请输入用户名和密码"}
-            )
-            return
-
-        if not _credentials_are_valid(username, password):
-            self._send_json(
-                HTTPStatus.UNAUTHORIZED, {"error": "用户名或密码错误"}
-            )
-            return
-
-        token = secrets.token_urlsafe(32)
-        with _sessions_lock:
-            _sessions[token] = (DEMO_USERNAME, time.time() + SESSION_TTL_SECONDS)
-
-        cookie_parts = [
-            f"{SESSION_COOKIE}={token}",
-            "Path=/",
-            "HttpOnly",
-            "SameSite=Lax",
-            f"Max-Age={SESSION_TTL_SECONDS}",
-        ]
-        if SECURE_COOKIE:
-            cookie_parts.append("Secure")
-
-        self._send_json(
-            HTTPStatus.OK,
-            {"user": {"username": DEMO_USERNAME}},
-            (("Set-Cookie", "; ".join(cookie_parts)),),
-        )
-
-    def _logout(self) -> None:
-        token = self._cookie_token()
-        if token:
-            with _sessions_lock:
-                _sessions.pop(token, None)
-
-        expired_cookie = (
-            f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
-        )
-        if SECURE_COOKIE:
-            expired_cookie += "; Secure"
-        self._send_json(
-            HTTPStatus.OK,
-            {"message": "已退出登录"},
-            (("Set-Cookie", expired_cookie),),
         )
 
 

@@ -18,6 +18,19 @@ from app import LoginHandler, LoginServer  # noqa: E402
 from server import FrontendHandler, FrontendServer  # noqa: E402
 
 
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: object,
+        fp: object,
+        code: int,
+        msg: str,
+        headers: object,
+        newurl: str,
+    ) -> None:
+        return None
+
+
 class LoginFlowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -47,11 +60,28 @@ class LoginFlowTests(unittest.TestCase):
         cls.api_thread.join(timeout=2)
         cls.frontend_thread.join(timeout=2)
 
-    def make_client(self) -> urllib.request.OpenerDirector:
+    def make_client(
+        self, follow_redirects: bool = True
+    ) -> urllib.request.OpenerDirector:
         cookie_jar = http.cookiejar.CookieJar()
-        return urllib.request.build_opener(
+        handlers: list[urllib.request.BaseHandler] = [
             urllib.request.HTTPCookieProcessor(cookie_jar)
-        )
+        ]
+        if not follow_redirects:
+            handlers.append(NoRedirectHandler())
+        return urllib.request.build_opener(*handlers)
+
+    def assert_redirects_to_login(
+        self, client: urllib.request.OpenerDirector
+    ) -> None:
+        try:
+            client.open(f"{self.frontend_url}/app", timeout=3)
+        except urllib.error.HTTPError as response:
+            self.assertEqual(response.code, 303)
+            self.assertEqual(response.headers.get("Location"), "/")
+            response.close()
+        else:
+            self.fail("未登录访问 /app 应返回 303 登录重定向")
 
     def request_json(
         self,
@@ -115,17 +145,14 @@ class LoginFlowTests(unittest.TestCase):
         self.assertEqual(body["error"], "请输入用户名和密码")
 
     def test_unauthenticated_access_is_denied(self) -> None:
-        client = self.make_client()
+        client = self.make_client(follow_redirects=False)
         status, body = self.request_json(client, "/api/me")
         self.assertEqual(status, 401)
         self.assertEqual(body["error"], "请先登录")
-
-        with client.open(f"{self.frontend_url}/app", timeout=3) as page:
-            self.assertEqual(page.status, 200)
-            self.assertEqual(page.geturl(), f"{self.frontend_url}/")
+        self.assert_redirects_to_login(client)
 
     def test_logout_invalidates_session(self) -> None:
-        client = self.make_client()
+        client = self.make_client(follow_redirects=False)
         status, _ = self.request_json(
             client, "/api/login", {"username": "test", "password": "123456"}
         )
@@ -137,9 +164,7 @@ class LoginFlowTests(unittest.TestCase):
         status, body = self.request_json(client, "/api/me")
         self.assertEqual(status, 401)
         self.assertEqual(body["error"], "请先登录")
-
-        with client.open(f"{self.frontend_url}/app", timeout=3) as page:
-            self.assertEqual(page.geturl(), f"{self.frontend_url}/")
+        self.assert_redirects_to_login(client)
 
     def test_frontend_origin_preflight_is_allowed(self) -> None:
         request = urllib.request.Request(
