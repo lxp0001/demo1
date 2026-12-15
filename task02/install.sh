@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 PYTHON_COMMAND="${PYTHON:-python3}"
 if ! command -v "$PYTHON_COMMAND" >/dev/null 2>&1; then
   printf '找不到 Python 命令：%s\n' "$PYTHON_COMMAND" >&2

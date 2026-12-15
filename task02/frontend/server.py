@@ -36,7 +36,7 @@ class FrontendHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_message(self, format: str, *args: object) -> None:
-        return super().log_message(format, *args)
+        return
 
     def _has_valid_session(self) -> bool:
         cookies = SimpleCookie()

@@ -1,4 +1,4 @@
-# 任务 2：用户登录
+# 任务 2 用户登录
 
 这是一个用于本地验收的登录闭环，包含登录表单、Python 后端验证、受保护页面、当前用户显示和退出登录。
 
@@ -8,7 +8,7 @@
 - 前端使用原生 HTML、CSS 和 JavaScript
 - 后端只使用 Python 标准库，没有第三方依赖
 
-在 `task02/` 目录执行：
+在 `task02/` 目录运行以下命令。
 
 ```bash
 cd /workspace/repository/task02
@@ -19,20 +19,22 @@ bash ./install.sh
 
 ## 演示账号
 
-- 用户名：`test`
-- 密码：`123456`
+- 演示用户名为 `test`
+- 演示密码为 `123456`
 
 这组公开凭据仅用于本地演示。不要用于其他系统。
 
 ## 启动
 
-服务端在 `task02/` 目录运行：
+服务端启动时会在 `task02/` 目录运行以下命令。
 
 ```bash
 bash ./start.sh
 ```
 
-前端默认地址为 `http://127.0.0.1:20003/`，后端 API 默认地址为 `http://127.0.0.1:30003/`。Windows PowerShell 可在 `task02/` 目录运行：
+安装和启动脚本会切换到自身所在目录，从仓库根目录或 `task02/` 调用都能正常使用相对路径。
+
+前端默认地址为 `http://127.0.0.1:20003/`，后端 API 默认地址为 `http://127.0.0.1:30003/`。Windows PowerShell 可在 `task02/` 目录运行以下命令。
 
 ```powershell
 python backend/start_all.py
@@ -49,7 +51,7 @@ python backend/start_all.py
 | `POST` | `http://127.0.0.1:30003/api/logout` | 删除当前会话并清除 Cookie |
 | `GET` | `http://127.0.0.1:20003/app` | 受保护页面，未登录时重定向到登录页 |
 
-登录请求示例，发送到后端的 `/api/login`：
+发送到后端 `/api/login` 的登录请求示例。
 
 ```json
 {"username":"test","password":"123456"}
@@ -67,13 +69,13 @@ python backend/start_all.py
 
 ## 验收与测试
 
-在 `task02/` 目录运行：
+在 `task02/` 目录运行以下命令。
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-测试覆盖以下流程：
+测试覆盖这些流程。
 
 1. 使用 `test/123456` 登录，读取当前用户并打开受保护页面。
 2. 使用错误密码登录，收到统一错误提示。
@@ -82,7 +84,7 @@ python -m unittest discover -s tests -v
 5. 空用户名或密码收到明确提示。
 6. 前端默认来源的 CORS 预检通过，并允许携带会话 Cookie。
 
-本机验证环境为 Python 3.13.14。一次实际运行结果如下：
+本机验证环境为 Python 3.13.14。一次实际运行产生以下输出。
 
 ```text
 test_bad_credentials_use_same_message ... ok
@@ -92,7 +94,9 @@ test_login_success_reads_user_and_protected_page ... ok
 test_logout_invalidates_session ... ok
 test_unauthenticated_access_is_denied ... ok
 
-Ran 6 tests in 1.390s
+Ran 6 tests in 2.481s
 
 OK
 ```
+
+完整运行命令和服务启动验证记录见 [验收记录](tests/验收记录.md)。
