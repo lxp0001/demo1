@@ -8,11 +8,12 @@
 - 前端使用原生 HTML、CSS 和 JavaScript
 - 后端只使用 Python 标准库，没有第三方依赖
 
-在 `task02/` 目录运行以下命令。
+服务端按以下顺序安装并启动。
 
 ```bash
 cd /workspace/repository/task02
 bash ./install.sh
+bash ./start.sh
 ```
 
 安装脚本会检查 Python 版本。Windows PowerShell 下可运行 `python --version` 检查环境。项目只使用标准库，无需安装第三方包。
@@ -25,12 +26,6 @@ bash ./install.sh
 这组公开凭据仅用于本地演示。不要用于其他系统。
 
 ## 启动
-
-服务端启动时会在 `task02/` 目录运行以下命令。
-
-```bash
-bash ./start.sh
-```
 
 安装和启动脚本会切换到自身所在目录，从仓库根目录或 `task02/` 调用都能正常使用相对路径。
 
