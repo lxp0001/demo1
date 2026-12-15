@@ -12,25 +12,40 @@ from pathlib import Path
 
 TASK_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TASK_ROOT / "backend"))
+sys.path.insert(0, str(TASK_ROOT / "frontend"))
 
 from app import LoginHandler, LoginServer  # noqa: E402
+from server import FrontendHandler, FrontendServer  # noqa: E402
 
 
 class LoginFlowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.server = LoginServer(("127.0.0.1", 0), LoginHandler)
-        cls.server_thread = threading.Thread(
-            target=cls.server.serve_forever, daemon=True
+        cls.api_server = LoginServer(("127.0.0.1", 0), LoginHandler)
+        cls.frontend_server = FrontendServer(
+            ("127.0.0.1", 0), FrontendHandler
         )
-        cls.server_thread.start()
-        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+        cls.api_thread = threading.Thread(
+            target=cls.api_server.serve_forever, daemon=True
+        )
+        cls.frontend_thread = threading.Thread(
+            target=cls.frontend_server.serve_forever, daemon=True
+        )
+        cls.api_thread.start()
+        cls.frontend_thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.api_server.server_port}"
+        cls.frontend_url = (
+            f"http://127.0.0.1:{cls.frontend_server.server_port}"
+        )
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.server.shutdown()
-        cls.server.server_close()
-        cls.server_thread.join(timeout=2)
+        cls.api_server.shutdown()
+        cls.frontend_server.shutdown()
+        cls.api_server.server_close()
+        cls.frontend_server.server_close()
+        cls.api_thread.join(timeout=2)
+        cls.frontend_thread.join(timeout=2)
 
     def make_client(self) -> urllib.request.OpenerDirector:
         cookie_jar = http.cookiejar.CookieJar()
@@ -72,7 +87,7 @@ class LoginFlowTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["user"], {"username": "test"})
 
-        with client.open(f"{self.base_url}/app", timeout=3) as page:
+        with client.open(f"{self.frontend_url}/app", timeout=3) as page:
             self.assertEqual(page.status, 200)
             self.assertIn("受保护页面", page.read().decode("utf-8"))
 
@@ -105,9 +120,9 @@ class LoginFlowTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertEqual(body["error"], "请先登录")
 
-        with client.open(f"{self.base_url}/app", timeout=3) as page:
+        with client.open(f"{self.frontend_url}/app", timeout=3) as page:
             self.assertEqual(page.status, 200)
-            self.assertTrue(page.geturl().endswith("/"))
+            self.assertEqual(page.geturl(), f"{self.frontend_url}/")
 
     def test_logout_invalidates_session(self) -> None:
         client = self.make_client()
@@ -123,8 +138,28 @@ class LoginFlowTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertEqual(body["error"], "请先登录")
 
-        with client.open(f"{self.base_url}/app", timeout=3) as page:
-            self.assertTrue(page.geturl().endswith("/"))
+        with client.open(f"{self.frontend_url}/app", timeout=3) as page:
+            self.assertEqual(page.geturl(), f"{self.frontend_url}/")
+
+    def test_frontend_origin_preflight_is_allowed(self) -> None:
+        request = urllib.request.Request(
+            f"{self.base_url}/api/login",
+            headers={
+                "Origin": "http://127.0.0.1:20003",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+            method="OPTIONS",
+        )
+        with self.make_client().open(request, timeout=3) as response:
+            self.assertEqual(response.status, 204)
+            self.assertEqual(
+                response.headers["Access-Control-Allow-Origin"],
+                "http://127.0.0.1:20003",
+            )
+            self.assertEqual(
+                response.headers["Access-Control-Allow-Credentials"], "true"
+            )
 
 
 if __name__ == "__main__":

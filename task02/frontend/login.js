@@ -5,6 +5,7 @@ const usernameInput = document.querySelector("#username");
 const passwordInput = document.querySelector("#password");
 const statusMessage = document.querySelector("#form-status");
 const loginButton = document.querySelector("#login-button");
+const API_BASE = `${window.location.protocol}//${window.location.hostname}:${window.APP_CONFIG.apiPort}`;
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -16,9 +17,10 @@ form.addEventListener("submit", async (event) => {
   statusMessage.classList.remove("error-text");
 
   try {
-    const response = await fetch("/api/login", {
+    const response = await fetch(`${API_BASE}/api/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({
         username: usernameInput.value.trim(),
         password: passwordInput.value,

@@ -10,12 +10,9 @@ import time
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import urlsplit
 
 
-TASK_ROOT = Path(__file__).resolve().parents[1]
-FRONTEND_ROOT = TASK_ROOT / "frontend"
 DEMO_USERNAME = "test"
 PASSWORD_SALT = bytes.fromhex("7461736b30322d6c6f67696e2d7631")
 PASSWORD_HASH = bytes.fromhex(
@@ -26,6 +23,13 @@ SESSION_COOKIE = "task02_session"
 SESSION_TTL_SECONDS = 60 * 60
 MAX_REQUEST_BYTES = 4096
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "0") == "1"
+HOST = os.environ.get("HOST", "127.0.0.1")
+FRONTEND_PORT = int(os.environ.get("FRONTEND_PORT", "20003"))
+BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "30003"))
+ALLOWED_ORIGINS = {
+    f"http://127.0.0.1:{FRONTEND_PORT}",
+    f"http://localhost:{FRONTEND_PORT}",
+}
 
 _sessions: dict[str, tuple[str, float]] = {}
 _sessions_lock = threading.Lock()
@@ -49,6 +53,23 @@ def _credentials_are_valid(username: str, password: str) -> bool:
     )
     password_matches = hmac.compare_digest(supplied_hash, PASSWORD_HASH)
     return username_matches and password_matches
+
+
+def get_username_for_session(token: str | None) -> str | None:
+    if not token:
+        return None
+
+    now = time.time()
+    with _sessions_lock:
+        session = _sessions.get(token)
+        if session is None:
+            return None
+        username, expires_at = session
+        if expires_at <= now:
+            _sessions.pop(token, None)
+            return None
+        _sessions[token] = (username, now + SESSION_TTL_SECONDS)
+        return username
 
 
 class LoginHandler(BaseHTTPRequestHandler):
@@ -90,23 +111,27 @@ class LoginHandler(BaseHTTPRequestHandler):
         extra_headers: tuple[tuple[str, str], ...] = (),
     ) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self._send_bytes(status, body, "application/json; charset=utf-8", extra_headers)
+        cors_headers = self._cors_headers()
+        self._send_bytes(
+            status,
+            body,
+            "application/json; charset=utf-8",
+            cors_headers + extra_headers,
+        )
 
-    def _send_file(self, filename: str) -> None:
-        file_path = FRONTEND_ROOT / filename
-        try:
-            body = file_path.read_bytes()
-        except OSError:
-            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "页面暂时无法打开"})
-            return
+    def _cors_headers(self) -> tuple[tuple[str, str], ...]:
+        origin = self.headers.get("Origin")
+        if origin not in ALLOWED_ORIGINS:
+            return ()
+        return (
+            ("Access-Control-Allow-Origin", origin),
+            ("Access-Control-Allow-Credentials", "true"),
+            ("Vary", "Origin"),
+        )
 
-        content_types = {
-            ".html": "text/html; charset=utf-8",
-            ".css": "text/css; charset=utf-8",
-            ".js": "text/javascript; charset=utf-8",
-        }
-        content_type = content_types.get(file_path.suffix, "application/octet-stream")
-        self._send_bytes(HTTPStatus.OK, body, content_type)
+    def _origin_is_allowed(self) -> bool:
+        origin = self.headers.get("Origin")
+        return origin is None or origin in ALLOWED_ORIGINS
 
     def _read_json(self) -> tuple[dict[str, object] | None, str | None]:
         if self.headers.get_content_type() != "application/json":
@@ -140,57 +165,50 @@ class LoginHandler(BaseHTTPRequestHandler):
         return morsel.value if morsel else None
 
     def _current_user(self) -> str | None:
-        token = self._cookie_token()
-        if not token:
-            return None
-
-        now = time.time()
-        with _sessions_lock:
-            session = _sessions.get(token)
-            if session is None:
-                return None
-            username, expires_at = session
-            if expires_at <= now:
-                _sessions.pop(token, None)
-                return None
-            _sessions[token] = (username, now + SESSION_TTL_SECONDS)
-            return username
-
-    def _redirect_to_login(self) -> None:
-        self.send_response(HTTPStatus.SEE_OTHER)
-        self.send_header("Location", "/")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        return get_username_for_session(self._cookie_token())
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
-        if path == "/":
-            self._send_file("login.html")
-        elif path == "/app":
-            if self._current_user() is None:
-                self._redirect_to_login()
-            else:
-                self._send_file("app.html")
-        elif path == "/api/me":
+        if path == "/api/me":
             username = self._current_user()
             if username is None:
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "请先登录"})
             else:
                 self._send_json(HTTPStatus.OK, {"user": {"username": username}})
-        elif path in {"/styles.css", "/login.js", "/app.js"}:
-            self._send_file(path.lstrip("/"))
         else:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "页面不存在"})
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "接口不存在"})
 
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
+        if not self._origin_is_allowed():
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "请求来源不受信任"})
+            return
         if path == "/api/login":
             self._login()
         elif path == "/api/logout":
             self._logout()
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "接口不存在"})
+
+    def do_OPTIONS(self) -> None:
+        path = urlsplit(self.path).path
+        if path not in {"/api/login", "/api/logout", "/api/me"}:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "接口不存在"})
+            return
+        if not self._origin_is_allowed() or self.headers.get("Origin") is None:
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "请求来源不受信任"})
+            return
+        self._send_bytes(
+            HTTPStatus.NO_CONTENT,
+            b"",
+            "text/plain; charset=utf-8",
+            self._cors_headers()
+            + (
+                ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
+                ("Access-Control-Allow-Headers", "Content-Type, Accept"),
+                ("Access-Control-Max-Age", "600"),
+            ),
+        )
 
     def _login(self) -> None:
         payload, error = self._read_json()
@@ -261,10 +279,8 @@ class LoginServer(ThreadingHTTPServer):
 
 
 def main() -> None:
-    host = os.environ.get("HOST", "127.0.0.1")
-    port = int(os.environ.get("PORT", "8000"))
-    server = LoginServer((host, port), LoginHandler)
-    print(f"登录示例已启动：http://{host}:{port}")
+    server = LoginServer((HOST, BACKEND_PORT), LoginHandler)
+    print(f"登录 API 已启动：http://{HOST}:{BACKEND_PORT}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

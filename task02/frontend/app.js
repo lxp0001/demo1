@@ -3,10 +3,14 @@
 const currentUser = document.querySelector("#current-user");
 const statusMessage = document.querySelector("#app-status");
 const logoutButton = document.querySelector("#logout-button");
+const API_BASE = `${window.location.protocol}//${window.location.hostname}:${window.APP_CONFIG.apiPort}`;
 
 async function loadCurrentUser() {
   try {
-    const response = await fetch("/api/me", { headers: { Accept: "application/json" } });
+    const response = await fetch(`${API_BASE}/api/me`, {
+      headers: { Accept: "application/json" },
+      credentials: "include",
+    });
     if (response.status === 401) {
       window.location.replace("/");
       return;
@@ -28,7 +32,10 @@ logoutButton.addEventListener("click", async () => {
   statusMessage.textContent = "正在结束本次登录";
 
   try {
-    const response = await fetch("/api/logout", { method: "POST" });
+    const response = await fetch(`${API_BASE}/api/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
     if (!response.ok) throw new Error("退出失败");
     window.location.replace("/");
   } catch (_error) {

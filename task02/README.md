@@ -11,7 +11,8 @@
 在 `task02/` 目录执行：
 
 ```bash
-./install.sh
+cd /workspace/repository/task02
+bash ./install.sh
 ```
 
 安装脚本会检查 Python 版本。Windows PowerShell 下可运行 `python --version` 检查环境。项目只使用标准库，无需安装第三方包。
@@ -25,36 +26,38 @@
 
 ## 启动
 
-在 `task02/` 目录运行：
+服务端在 `task02/` 目录运行：
 
 ```bash
-./start.sh
+bash ./start.sh
 ```
 
-默认地址为 `http://127.0.0.1:8000/`。Windows PowerShell 可在 `task02/` 目录运行：
+前端默认地址为 `http://127.0.0.1:20003/`，后端 API 默认地址为 `http://127.0.0.1:30003/`。Windows PowerShell 可在 `task02/` 目录运行：
 
 ```powershell
-python backend/app.py
+python backend/start_all.py
 ```
 
-启动后打开默认地址即可登录。按 `Ctrl+C` 停止服务。可通过 `HOST` 和 `PORT` 环境变量更改监听地址和端口。服务默认只监听本机地址。
+启动后打开前端地址即可登录。按 `Ctrl+C` 停止两个服务。可通过 `FRONTEND_PORT` 和 `BACKEND_PORT` 环境变量更改监听端口。服务默认只监听本机地址。
 
 ## 接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/login` | 接收 JSON 用户名和密码，成功后设置会话 Cookie |
-| `GET` | `/api/me` | 返回当前登录用户，未登录时返回 `401` |
-| `POST` | `/api/logout` | 删除当前会话并清除 Cookie |
-| `GET` | `/app` | 受保护页面，未登录时重定向到登录页 |
+| `POST` | `http://127.0.0.1:30003/api/login` | 接收 JSON 用户名和密码，成功后设置会话 Cookie |
+| `GET` | `http://127.0.0.1:30003/api/me` | 返回当前登录用户，未登录时返回 `401` |
+| `POST` | `http://127.0.0.1:30003/api/logout` | 删除当前会话并清除 Cookie |
+| `GET` | `http://127.0.0.1:20003/app` | 受保护页面，未登录时重定向到登录页 |
 
-登录请求示例：
+登录请求示例，发送到后端的 `/api/login`：
 
 ```json
 {"username":"test","password":"123456"}
 ```
 
 账号不存在和密码错误使用相同提示。空输入会收到明确提示。登录按钮在请求期间禁用，避免重复点击。网络或接口异常会在页面显示可恢复的错误提示。
+
+前端通过带凭据的请求访问后端。后端只允许默认前端端口 `20003` 的 `localhost` 和 `127.0.0.1` 来源，并处理 JSON 请求的 CORS 预检。
 
 ## 会话与安全说明
 
@@ -77,17 +80,19 @@ python -m unittest discover -s tests -v
 3. 未登录访问 `/app` 和 `/api/me`，分别被重定向或收到 `401`。
 4. 退出登录后会话失效，受保护页面再次要求登录。
 5. 空用户名或密码收到明确提示。
+6. 前端默认来源的 CORS 预检通过，并允许携带会话 Cookie。
 
 本机验证环境为 Python 3.13.14。一次实际运行结果如下：
 
 ```text
 test_bad_credentials_use_same_message ... ok
 test_empty_credentials_are_rejected ... ok
+test_frontend_origin_preflight_is_allowed ... ok
 test_login_success_reads_user_and_protected_page ... ok
 test_logout_invalidates_session ... ok
 test_unauthenticated_access_is_denied ... ok
 
-Ran 5 tests in 1.305s
+Ran 6 tests in 1.390s
 
 OK
 ```
